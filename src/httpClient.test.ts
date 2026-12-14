@@ -8,9 +8,9 @@ registerSegments();
 const PIN = 's3cr3t-pin';
 const TAN = 'tan-987654';
 
-function signedMessage(): CustomerMessage {
+function signedMessage(pin = PIN): CustomerMessage {
 	const message = new CustomerMessage();
-	message.sign(280, '10020030', 'user', PIN, 'system', 1, TAN);
+	message.sign(280, '10020030', 'user', pin, 'system', 1, TAN);
 	return message;
 }
 
@@ -69,5 +69,30 @@ describe('HttpClient debug logging', () => {
 		const wireMessage = wireMessageFor(fetchMock);
 		expect(wireMessage).toContain(PIN);
 		expect(wireMessage).toContain(TAN);
+	});
+
+	it.each([
+		"'",
+		';',
+		']',
+		'+',
+		':',
+		'?',
+		'@',
+	])('redacts the whole PIN when it contains %s', async (separator) => {
+		mockServerError();
+		const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+		for (const debugRaw of [false, true]) {
+			const client = new HttpClient('https://bank.example.com/fints', true, debugRaw);
+			await expect(client.sendMessage(signedMessage(`front${separator}back`))).rejects.toThrow(
+				'status code 500',
+			);
+		}
+
+		const output = logOutput(logSpy);
+		expect(output).toContain('HNSHA');
+		expect(output).not.toContain('front');
+		expect(output).not.toContain('back');
 	});
 });
